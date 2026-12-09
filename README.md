@@ -1,56 +1,54 @@
-# Welcome to your Expo app 👋
+# FITSOL Mobile Lab
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+Week 1 training lab for the FITSOL Engineering Academy: an Expo (React Native) version of the
+booking prototype in [`fitsol-web-lab`](https://github.com/Amaanfaiz/fitsol-web-lab).
+Synthetic data only.
 
-## Get started
+**Screens:** Services (search; loading, error and empty states) → Book (date chips, live free
+times, name, email and notes, validation) → Confirmation.
 
-1. Install dependencies
+## Stack
 
-   ```bash
-   npm install
-   ```
+Expo SDK 58, React Native 0.88, Expo Router, TypeScript (strict), Zod 4.
+Tests: Jest (`jest-expo`) + React Native Testing Library, using Expo Router's `renderRouter`.
 
-2. Start the app
+## Run it
 
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
-
-```bash
-npm run reset-project
+```powershell
+npm install
+npm run web          # in the browser at http://localhost:8081 (demo mode)
+npm start            # then scan the QR code with Expo Go on a phone
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+### Demo mode or the real API
 
-### Other setup steps
+| `EXPO_PUBLIC_API_URL` | What the app talks to |
+|---|---|
+| not set (default) | An in-memory **demo backend** on the device: the same six services and the same booking rules (shared `src/lib/booking.ts`), with two slots already taken. Nothing is saved. |
+| `http://<your PC's LAN IP>:3000` | The web lab's real API (`/api/services`, `/api/slots`, `/api/bookings`) and its Postgres database. |
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+To use the real API from a phone on the same Wi-Fi:
 
-## Learn more
+1. In `fitsol-web-lab`: `npm run db:up`, then `npx next dev -H 0.0.0.0` (listen on the network).
+2. Here: copy `.env.example` to `.env.local`, set `EXPO_PUBLIC_API_URL`, then `npm start`.
 
-To learn more about developing your project with Expo, look at the following resources:
+`EXPO_PUBLIC_*` values are compiled into the app, so they must never hold secrets.
+The browser build (`npm run web`) can't call the web lab on another port yet (no CORS headers),
+so use demo mode in the browser.
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+## Checks
 
-## Join the community
+```powershell
+npm run lint
+npm run typecheck
+npm test
+npm run check:api    # needs the web lab running; writes one synthetic booking
+```
 
-Join our community of developers creating universal apps.
+CI runs lint, typecheck and tests on every pull request.
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+## Shared booking rules
+
+`src/lib/booking.ts` is a **copy** of the web lab's file (from commit `bb0a65e`), so the app
+validates exactly like the server. Week 2 moves it into a shared package; until then, change both
+copies together.
