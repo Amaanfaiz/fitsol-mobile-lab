@@ -2,13 +2,13 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef } from "react";
 import { AccessibilityInfo, Platform, ScrollView, StyleSheet, Text, View, type TextInstance } from "react-native";
 import { Button } from "@/components/ui";
-import { formatDate, isValidDate } from "@/lib/booking";
+import { formatDate } from "@/lib/booking";
+import { getConfirmed } from "@/lib/confirmed";
 import { colors, radius, space, type } from "@/theme";
 
-type Params = { id: string; service: string; date: string; time: string; name: string; email: string };
-
 export default function ConfirmationScreen() {
-  const p = useLocalSearchParams<Params>();
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const confirmed = getConfirmed(id);
   const router = useRouter();
   const headingRef = useRef<TextInstance>(null);
 
@@ -26,7 +26,7 @@ export default function ConfirmationScreen() {
     }
   }, []);
 
-  if (!p.id) {
+  if (!confirmed) {
     return (
       <View style={styles.content}>
         <Text style={type.body}>There’s no booking to show.</Text>
@@ -35,17 +35,18 @@ export default function ConfirmationScreen() {
     );
   }
 
+  const { booking: b, serviceName } = confirmed;
   return (
     <ScrollView contentContainerStyle={styles.content}>
       <View style={styles.panel}>
         <Text ref={headingRef} style={styles.title} accessibilityRole="header">
           Booking received
         </Text>
-        <Text style={type.body}>Reference {p.id}. It’s pending until a member of staff confirms it.</Text>
+        <Text style={type.body}>Reference {b.id}. It’s pending until a member of staff confirms it.</Text>
         <View style={styles.rows}>
-          <Row label="Service" value={p.service} />
-          <Row label="When" value={`${isValidDate(p.date) ? formatDate(p.date) : p.date} at ${p.time}`} />
-          <Row label="Customer" value={`${p.name} (${p.email})`} />
+          <Row label="Service" value={serviceName} />
+          <Row label="When" value={`${formatDate(b.date)} at ${b.time}`} />
+          <Row label="Customer" value={`${b.customerName} (${b.customerEmail})`} />
         </View>
       </View>
       <Button label="Book another service" onPress={() => router.replace("/")} />
