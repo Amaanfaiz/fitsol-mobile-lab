@@ -8,11 +8,13 @@ import {
   StyleSheet,
   Text,
   View,
+  type HostInstance,
   type ScrollViewInstance,
   type TextInputInstance,
 } from "react-native";
 import { Button, Card, Chip, EmptyState, ErrorState, Field, Loading } from "@/components/ui";
 import { ApiError, api } from "@/lib/api";
+import { rememberConfirmed } from "@/lib/confirmed";
 import { upcomingOpenDays } from "@/lib/dates";
 import {
   bookingInputSchema,
@@ -58,6 +60,44 @@ export default function BookScreen() {
   const emailRef = useRef<TextInputInstance>(null);
   const notesRef = useRef<TextInputInstance>(null);
   const scrollRef = useRef<ScrollViewInstance>(null);
+  const alertRef = useRef<HostInstance>(null);
+  // Synchronous guard against double submits (state updates land a render later).
+  const submittingRef = useRef(false);
+  // A booking request can finish after the user has left this screen; ignore its result then.
+  const mountedRef = useRef(false);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  // Move focus only after the new errors have rendered, so the field is announced with its error.
+  const [focusRequest, setFocusRequest] = useState<{ target: BookingField | "alert"; n: number } | null>(null);
+  useEffect(() => {
+    if (!focusRequest) return;
+    const fields: Partial<Record<BookingField, TextInputInstance | null>> = {
+      customerName: nameRef.current,
+      customerEmail: emailRef.current,
+      notes: notesRef.current,
+    };
+    const field = focusRequest.target === "alert" ? undefined : fields[focusRequest.target];
+    if (field) {
+      field.focus();
+      return;
+    }
+    // Date, time and service problems: show the summary at the top and move focus to it.
+    scrollRef.current?.scrollTo({ y: 0, animated: true });
+    const alert = alertRef.current;
+    if (!alert) return;
+    if (Platform.OS === "web") {
+      const el = alert as unknown as HTMLElement;
+      el.setAttribute("tabindex", "-1");
+      el.focus();
+    } else {
+      AccessibilityInfo.sendAccessibilityEvent(alert, "focus");
+    }
+  }, [focusRequest]);
 
   // Load the service (from the same API as the list, so a stale link shows "not found").
   useEffect(() => {
@@ -111,15 +151,12 @@ export default function BookScreen() {
     setErrors(errs);
     setFormError(summary);
     AccessibilityInfo.announceForAccessibility(summary);
-    // Move focus to the first text field with a problem; date and time problems are shown at the top.
-    if (errs.customerName) nameRef.current?.focus();
-    else if (errs.customerEmail) emailRef.current?.focus();
-    else if (errs.notes) notesRef.current?.focus();
-    else scrollRef.current?.scrollTo({ y: 0, animated: true });
+    const target = (["customerName", "customerEmail", "notes"] as const).find((f) => errs[f]) ?? "alert";
+    setFocusRequest((r) => ({ target, n: (r?.n ?? 0) + 1 }));
   }
 
   async function submit() {
-    if (submitting) return;
+    if (submittingRef.current) return;
     setFormError(null);
     const values = { customerName: name, customerEmail: email, serviceId: serviceId ?? "", date, time, notes };
     const parsed = bookingInputSchema(today).safeParse(values);
@@ -130,18 +167,21 @@ export default function BookScreen() {
       return;
     }
 
+    // Inputs are locked while saving, so the result always matches what's on screen.
+    submittingRef.current = true;
     setSubmitting(true);
     const result = await api.createBooking(parsed.data);
+    submittingRef.current = false;
+    if (!mountedRef.current) return;
     setSubmitting(false);
 
     switch (result.kind) {
       case "created": {
         const b = result.booking;
         const service = serviceState.status === "ready" ? serviceState.service : null;
-        router.replace({
-          pathname: "/confirmation",
-          params: { id: b.id, service: service?.name ?? b.serviceId, date: b.date, time: b.time, name: b.customerName, email: b.customerEmail },
-        });
+        rememberConfirmed({ booking: b, serviceName: service?.name ?? b.serviceId });
+        // Only the reference goes in the route: no names or emails in URLs or history.
+        router.replace({ pathname: "/confirmation", params: { id: b.id } });
         return;
       }
       case "slot_taken":
@@ -197,7 +237,7 @@ export default function BookScreen() {
       <Stack.Screen options={{ title: `Book: ${service.name}` }} />
       <ScrollView ref={scrollRef} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         {formError && (
-          <View style={styles.alert} accessibilityRole="alert" accessibilityLiveRegion="assertive">
+          <View ref={alertRef} style={styles.alert} accessibilityRole="alert" accessibilityLiveRegion="assertive">
             <Text style={styles.alertText}>{formError}</Text>
           </View>
         )}
@@ -209,6 +249,12 @@ export default function BookScreen() {
             {formatPrice(service.pricePence)} · {formatDuration(service.durationMin)}
           </Text>
         </Card>
+        {errors.serviceId && (
+          <View style={styles.section}>
+            <Text style={styles.errorText}>{errors.serviceId} This service may no longer be available.</Text>
+            <Button label="Back to services" variant="secondary" onPress={() => router.replace("/")} />
+          </View>
+        )}
 
         <View style={styles.section}>
           <Text style={type.heading} accessibilityRole="header">
@@ -222,6 +268,7 @@ export default function BookScreen() {
                 label={formatDate(d).replace(/ \d{4}$/, "")}
                 accessibilityLabel={formatDate(d)}
                 selected={d === date}
+                disabled={submitting}
                 onPress={() => chooseDate(d)}
               />
             ))}
@@ -246,6 +293,7 @@ export default function BookScreen() {
                   key={t}
                   label={t}
                   selected={t === time}
+                  disabled={submitting}
                   onPress={() => {
                     setTime(t);
                     clearError("time");
@@ -266,6 +314,7 @@ export default function BookScreen() {
             ref={nameRef}
             label="Full name"
             value={name}
+            editable={!submitting}
             onChangeText={(v) => {
               setName(v);
               clearError("customerName");
@@ -280,6 +329,7 @@ export default function BookScreen() {
             ref={emailRef}
             label="Email"
             value={email}
+            editable={!submitting}
             onChangeText={(v) => {
               setEmail(v);
               clearError("customerEmail");
@@ -298,6 +348,7 @@ export default function BookScreen() {
             label="Notes"
             optional
             value={notes}
+            editable={!submitting}
             onChangeText={(v) => {
               setNotes(v);
               clearError("notes");
@@ -309,7 +360,7 @@ export default function BookScreen() {
           />
         </View>
 
-        <Button label="Book appointment" busyLabel="Saving booking…" busy={submitting} onPress={submit} />
+        <Button label="Book appointment" busyLabel="Saving booking…" busy={submitting} onPress={() => void submit()} />
       </ScrollView>
     </KeyboardAvoidingView>
   );

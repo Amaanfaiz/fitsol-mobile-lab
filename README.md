@@ -29,10 +29,14 @@ npm start            # then scan the QR code with Expo Go on a phone
 
 To use the real API from a phone on the same Wi-Fi:
 
-1. In `fitsol-web-lab`: `npm run db:up`, then `npx next dev -H 0.0.0.0` (listen on the network).
+1. In `fitsol-web-lab`, set up the database once (see its README): `npm run db:up`,
+   `npm run db:migrate`, `npm run db:seed`. Then start it on the network: `npx next dev -H 0.0.0.0`.
 2. Here: copy `.env.example` to `.env.local`, set `EXPO_PUBLIC_API_URL`, then `npm start`.
 
 `EXPO_PUBLIC_*` values are compiled into the app, so they must never hold secrets.
+The confirmation screen shows the booking from memory and puts only the reference in the URL,
+so names and emails never land in browser history.
+
 The browser build (`npm run web`) can't call the web lab on another port yet (no CORS headers),
 so use demo mode in the browser.
 

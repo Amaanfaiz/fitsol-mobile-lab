@@ -5,6 +5,7 @@
 // 1. npm run web                      (http://localhost:8081, demo mode)
 // 2. msedge --headless=new --remote-debugging-port=9333 --user-data-dir=<temp dir> about:blank
 // 3. node scripts/screenshots.mjs 9333 http://localhost:8081 docs/screenshots/<YYYY-MM-DD>
+import { Buffer } from "node:buffer";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -16,10 +17,8 @@ const shots = [
   { name: "book", path: "/book/svc-laptop" },
   { name: "book-errors", path: "/book/svc-laptop", action: clickBook },
   { name: "book-errors-details", path: "/book/svc-laptop", action: `${clickBook}; setTimeout(() => ${scrollEnd}, 300)` },
-  {
-    name: "confirmation",
-    path: "/confirmation?id=bk-demo-101&service=Laptop+health+check&date=2026-12-10&time=11%3A00&name=Jordan+Test&email=jordan%40example.com",
-  },
+  // The confirmation only shows a booking made in this session, so book one through the form.
+  { name: "confirmation", path: "/book/svc-laptop", steps: true },
 ];
 const size = { w: 375, h: 812 };
 
@@ -54,6 +53,28 @@ for (const shot of shots) {
   await send("Page.navigate", { url: base + shot.path });
   await loaded;
   await sleep(1500); // demo backend delay + fonts
+  if (shot.steps) {
+    const pick = (label) => evaluate(`[...document.querySelectorAll('[role=radio]')].find(e => e.getAttribute('aria-label') === ${JSON.stringify(label)}).click()`);
+    const typeInto = async (label, text) => {
+      await evaluate(`document.querySelector('input[aria-label=${JSON.stringify(label)}]').focus()`);
+      await send("Input.insertText", { text });
+    };
+    // Use the first day that still has free times (today may be over).
+    const days = await evaluate(`[...document.querySelectorAll('[role=radio]')].map(e => e.getAttribute('aria-label'))`);
+    const timeLabels = `[...document.querySelectorAll('[role=radio]')].map(e => e.getAttribute('aria-label')).filter(l => /^\\d\\d:\\d\\d$/.test(l))`;
+    let lastTime;
+    for (const day of days) {
+      await pick(day);
+      await sleep(1200);
+      lastTime = (await evaluate(timeLabels)).at(-1);
+      if (lastTime) break;
+    }
+    await pick(lastTime);
+    await typeInto("Full name", "Sam Example");
+    await typeInto("Email", "sam@example.com");
+    await evaluate(clickBook);
+    await sleep(1500);
+  }
   if (shot.action) {
     await evaluate(shot.action);
     await sleep(800);

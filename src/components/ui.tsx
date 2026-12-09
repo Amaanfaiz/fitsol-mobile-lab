@@ -1,6 +1,7 @@
-import { forwardRef, type ReactNode } from "react";
+import { forwardRef, useId, type ReactNode } from "react";
 import {
   ActivityIndicator,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -50,29 +51,44 @@ export function Button({
   );
 }
 
-/** Labelled text input with an error message that screen readers read with the field. */
+/**
+ * Labelled text input with an error message that screen readers read with the field:
+ * on iOS/Android through the accessibility hint, on the web through aria-describedby and
+ * aria-invalid (React Native Web does not pass the hint on to the DOM).
+ */
 export const Field = forwardRef<
   TextInputInstance,
   TextInputProps & { label: string; error?: string; hint?: string; optional?: boolean }
 >(function Field({ label, error, hint, optional, style, ...input }, ref) {
   const description = [hint, error].filter(Boolean).join(". ");
+  const baseId = useId();
+  const hintId = hint ? `${baseId}-hint` : undefined;
+  const errorId = error ? `${baseId}-error` : undefined;
+  const describedBy = [hintId, errorId].filter(Boolean).join(" ");
+  // These props are web-only, so they are not in React Native's TextInput types.
+  const webA11y = Platform.OS === "web" ? ({ "aria-describedby": describedBy || undefined, "aria-invalid": !!error } as object) : {};
   return (
     <View style={styles.field}>
       <Text style={type.label}>
         {label}
         {optional && <Text style={styles.optional}> (optional)</Text>}
       </Text>
-      {hint && <Text style={type.small}>{hint}</Text>}
+      {hint && (
+        <Text id={hintId} style={type.small}>
+          {hint}
+        </Text>
+      )}
       <TextInput
         ref={ref}
         accessibilityLabel={label}
         accessibilityHint={description || undefined}
+        {...webA11y}
         placeholderTextColor={colors.inkMuted}
         style={[styles.input, !!error && styles.inputError, style]}
         {...input}
       />
       {error && (
-        <Text style={styles.errorText} accessibilityLiveRegion="polite">
+        <Text id={errorId} style={styles.errorText} accessibilityLiveRegion="polite">
           {error}
         </Text>
       )}
@@ -85,20 +101,42 @@ export function Chip({
   label,
   accessibilityLabel,
   selected,
+  disabled = false,
   onPress,
 }: {
   label: string;
   accessibilityLabel?: string;
   selected: boolean;
+  disabled?: boolean;
   onPress: () => void;
 }) {
+  // React Native Web's Pressable reacts to Enter only; radios are also chosen with Space on the web.
+  const webKeys =
+    Platform.OS === "web"
+      ? ({
+          onKeyDown: (e: { key: string; preventDefault: () => void }) => {
+            if (e.key === " " && !disabled) {
+              e.preventDefault();
+              onPress();
+            }
+          },
+        } as object)
+      : {};
   return (
     <Pressable
+      {...webKeys}
       role="radio"
       aria-checked={selected}
+      aria-disabled={disabled}
       aria-label={accessibilityLabel ?? label}
+      disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => [styles.chip, selected && styles.chipSelected, pressed && !selected && styles.chipPressed]}
+      style={({ pressed }) => [
+        styles.chip,
+        selected && styles.chipSelected,
+        pressed && !selected && styles.chipPressed,
+        disabled && styles.chipDisabled,
+      ]}
     >
       <Text style={[styles.chipText, selected && styles.chipTextSelected]}>
         {selected ? "✓ " : ""}
@@ -182,6 +220,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  chipDisabled: { opacity: 0.6 },
   chipSelected: { backgroundColor: colors.brand600, borderColor: colors.brand600 },
   chipPressed: { backgroundColor: colors.brand50 },
   chipText: { fontSize: 15, color: colors.ink, fontWeight: "500" },

@@ -1,5 +1,6 @@
 import { act, fireEvent, renderRouter, screen, waitFor } from "expo-router/testing-library";
-import { api } from "@/lib/api";
+import { api, type CreateResult } from "@/lib/api";
+import { router as appRouter } from "expo-router";
 
 // Use the in-memory demo backend with no delay, and freeze "now" at Tue 8 Dec 2026, 12:00 London.
 // The demo seeds taken slots (10:00 laptop) on the next opening day, Wed 9 Dec.
@@ -120,6 +121,7 @@ describe("booking screen", () => {
     await press(screen.getByRole("button", { name: "Book appointment" }));
     expect(screen.getByText("Booking received")).toBeTruthy();
     expect(router.getPathname()).toBe("/confirmation");
+    expect(Object.keys(router.getSearchParams())).toEqual(["id"]);
     expect(screen.getByText("Laptop health check")).toBeTruthy();
     expect(screen.getByText("Wed, 9 Dec 2026 at 15:00")).toBeTruthy();
   });
@@ -144,6 +146,38 @@ describe("booking screen", () => {
     expect(await screen.findByText("That email can't be used.")).toBeTruthy();
   });
 
+  it("shows the server's unknown-service error with a way back to the list", async () => {
+    spyOnApi("createBooking").mockResolvedValueOnce({ kind: "invalid", errors: { serviceId: "Choose a service from the list." } });
+    const router = await openBooking();
+    await fillValidForm();
+    await press(screen.getByRole("button", { name: "Book appointment" }));
+    expect(screen.getByText(/Choose a service from the list\./)).toBeTruthy();
+    await press(screen.getByRole("button", { name: "Back to services" }));
+    expect(router.getPathname()).toBe("/");
+  });
+
+  it("locks the form while saving and ignores a result that arrives after leaving", async () => {
+    let finish!: (r: CreateResult) => void;
+    spyOnApi("createBooking").mockReturnValueOnce(new Promise<CreateResult>((resolve) => (finish = resolve)));
+    const router = await render("/");
+    await press(screen.getByRole("button", { name: /^Laptop health check/ }));
+    await fillValidForm();
+    await press(screen.getByRole("button", { name: "Book appointment" }));
+    expect(screen.getByRole("button", { name: "Saving booking…" })).toBeTruthy();
+
+    // While saving: inputs can't change what's being submitted.
+    expect(screen.getByLabelText("Full name").props.editable).toBe(false);
+    expect(screen.getByRole("radio", { name: "12:00" })).toBeDisabled();
+
+    // Leave, then let the request finish: no jump to a confirmation.
+    await act(async () => appRouter.back());
+    await settle();
+    expect(router.getPathname()).toBe("/");
+    await act(async () => finish({ kind: "created", booking: { id: "bk-late", serviceId: "svc-laptop", customerName: "Jordan Test", customerEmail: "jordan@example.com", date: "2026-12-09", time: "11:00", status: "pending", notes: "", createdAt: "2026-12-08T12:00:00.000Z" } }));
+    await settle();
+    expect(router.getPathname()).toBe("/");
+  });
+
   it("shows a network failure and keeps what was typed", async () => {
     spyOnApi("createBooking").mockResolvedValueOnce({ kind: "error", message: "Can’t reach the booking server." });
     await openBooking();
@@ -157,6 +191,11 @@ describe("booking screen", () => {
 describe("confirmation screen", () => {
   it("handles being opened with no booking", async () => {
     await render("/confirmation");
-    expect(await screen.findByText("There’s no booking to show.")).toBeTruthy();
+    expect(screen.getByText("There’s no booking to show.")).toBeTruthy();
+  });
+
+  it("won't show a booking for a typed-in reference, and keeps details out of the URL", async () => {
+    await render("/confirmation?id=bk-anything");
+    expect(screen.getByText("There’s no booking to show.")).toBeTruthy();
   });
 });
