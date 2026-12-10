@@ -53,6 +53,6 @@ CI runs lint, typecheck and tests on every pull request.
 
 ## Shared booking rules
 
-`src/lib/booking.ts` is a **copy** of the web lab's file (from commit `bb0a65e`), so the app
+`src/lib/booking.ts` is a **copy** of the web lab's file (from commit `ce8757a`), so the app
 validates exactly like the server. Week 2 moves it into a shared package; until then, change both
 copies together.

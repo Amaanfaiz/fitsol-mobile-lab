@@ -1,6 +1,6 @@
 # Codex review: mobile booking app (9 Dec 2026)
 
-Reviewer: Codex (`codex exec -s read-only`), on `master..feat/booking-app` (commit 964bc2a).
+Reviewer: Codex (`codex exec -s read-only`), on `master..feat/booking-app` (commit 3fd467a).
 Verbatim findings below; how each was handled is in the table at the end.
 
 **Verdict: Request changes.** An in-flight booking can navigate away from the user’s current screen, a valid 404 leaves the form without a recovery path, and confirmation exposes customer details in the URL.
