@@ -1,5 +1,5 @@
 /**
- * COPIED from fitsol-web-lab/src/lib/booking.ts (master @ bb0a65e), unchanged below this header.
+ * COPIED from fitsol-web-lab/src/lib/booking.ts (master @ ce8757a), unchanged below this header.
  * Both apps must validate bookings the same way. In week 2 this moves to packages/shared in the
  * fitsol-booking monorepo so there is one copy. Until then: change both files together.
  */
